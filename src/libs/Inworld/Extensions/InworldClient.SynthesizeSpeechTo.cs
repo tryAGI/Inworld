@@ -391,7 +391,7 @@ public partial class TextToSpeechClient
         {
             content = await response.Content
                 .ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            value = RpcStatus.FromJson(content, JsonSerializerContext);
+            value = content is not { Length: > 0 } ? null : RpcStatus.FromJson(content, JsonSerializerContext);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -400,7 +400,7 @@ public partial class TextToSpeechClient
 
         return ApiException<RpcStatus>.Create(
             statusCode: response.StatusCode,
-            message: content ?? response.ReasonPhrase ?? string.Empty,
+            message: content is { Length: > 0 } ? content : response.ReasonPhrase ?? string.Empty,
             innerException: exception,
             responseBody: content,
             responseObject: value,
