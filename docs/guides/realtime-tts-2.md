@@ -15,6 +15,7 @@ Wire fields below follow the current API reference, which differs from some laun
 | Voice design and saving | `Voices.DesignVoiceAsync`, then `Voices.PublishVoiceAsync` |
 | Voice cloning | `Voices.CloneVoiceAsync`, then synthesize with the returned voice ID |
 | One-shot audio | `TextToSpeech.SynthesizeSpeechAsync` |
+| One-shot audio into caller-owned memory | `TextToSpeech.SynthesizeSpeechToAsync` (`IBufferWriter<byte>` sink) |
 | HTTP audio streaming | `TextToSpeech.SynthesizeSpeechStreamAsync` |
 | Bidirectional TTS/STT | Existing `InworldTextToSpeechStreamRealtimeClient` / `InworldSpeechToTextStreamRealtimeClient` |
 | Unified speech-to-speech, voice profiles, tools, routing, memory, backchannels | `InworldUnifiedRealtimeClient` with typed protocol events and extensible `providerData` |
@@ -66,6 +67,37 @@ an unterminated final line. HTTP errors throw `ApiException`; in-stream errors a
 returned in `Error` and must be checked. Audio bytes are already Base64-decoded.
 Container framing depends on encoding; do not assume every chunk is a standalone
 playable file. See the [streaming reference](https://docs.inworld.ai/api-reference/ttsAPI/texttospeech/synthesize-speech-stream).
+
+## One-shot audio into a sink
+
+When the decoded audio should land in memory the caller already owns (for
+example a rented buffer), `SynthesizeSpeechToAsync` decodes the REST
+response's base64 `audioContent` directly into an `IBufferWriter<byte>` as
+the body streams in, without materializing a payload-sized `byte[]` or
+base64 string in the SDK:
+
+```csharp
+using System.Buffers;
+using Inworld;
+
+using var client = new InworldClient(apiKey);
+var destination = new ArrayBufferWriter<byte>();
+var result = await client.TextToSpeech.SynthesizeSpeechToAsync(
+    new SynthesizeSpeechRequest
+    {
+        Text = "Hello",
+        VoiceId = "Sarah",
+        ModelId = InworldTtsModels.RealtimeTts2,
+    },
+    destination,
+    cancellationToken: cancellationToken);
+// result.BytesWritten decoded bytes are in destination.WrittenSpan;
+// result.Usage / result.TimestampInfo carry the response metadata.
+```
+
+Retries apply only before any audio has been written; a failure mid-body
+surfaces immediately and the destination may contain a partial prefix to
+discard.
 
 ## Unified Realtime conversation
 
